@@ -1,3 +1,6 @@
+import java.awt.Color;
+import java.awt.Graphics2D;
+
 public class Jogador extends Entidade implements Destrutivel {
     private int vidas;
     private int bombasSimultaneas;
@@ -42,5 +45,14 @@ public class Jogador extends Entidade implements Destrutivel {
     @Override
     public char simbolo() {
         return 'P';
+    }
+
+    // bola branca com a letra P
+    @Override
+    public void desenhar(Graphics2D g, int x, int y, int tam) {
+        g.setColor(Color.WHITE);
+        g.fillOval(x + 4, y + 4, tam - 8, tam - 8);
+        g.setColor(Color.BLUE);
+        g.drawString("P", x + tam / 2 - 4, y + tam / 2 + 5);
     }
 }

@@ -1,9 +1,13 @@
-import java.util.Scanner;
+import javax.swing.SwingUtilities;
 
 public class Main {
     public static void main(String[] args) {
-        Scanner teclado = new Scanner(System.in);
-        Menu menu = new Menu(teclado);
-        menu.iniciar();
+        // a interface grafica deve ser criada na thread do Swing (EDT)
+        SwingUtilities.invokeLater(new Runnable() {
+            @Override
+            public void run() {
+                new JanelaPrincipal().setVisible(true);
+            }
+        });
     }
 }

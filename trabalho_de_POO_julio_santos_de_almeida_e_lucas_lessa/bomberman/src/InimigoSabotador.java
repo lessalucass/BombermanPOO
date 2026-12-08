@@ -1,3 +1,4 @@
+import java.awt.Color;
 import java.util.ArrayList;
 
 public class InimigoSabotador extends Inimigo {
@@ -5,6 +6,7 @@ public class InimigoSabotador extends Inimigo {
         super(linha, coluna);
     }
 
+    // o sabotador pode pisar em bombas que ainda estao na primeira metade do tempo
     @Override
     protected boolean podeEntrar(Tabuleiro tabuleiro, int l, int c) {
         if (!tabuleiro.dentro(l, c) || tabuleiro.obstaculoEm(l, c) != null || tabuleiro.inimigoEm(l, c) != null) {
@@ -15,21 +17,26 @@ public class InimigoSabotador extends Inimigo {
     }
 
     @Override
-    public void mover(Tabuleiro tabuleiro, int turno) {
+    public void mover(Tabuleiro tabuleiro) {
         Bomba alvo = tabuleiro.bombaDesarmavelPerto(linha, coluna);
         if (alvo == null) {
             andarAleatorio(tabuleiro);
         } else {
             int dl = Tabuleiro.sinal(alvo.getLinha() - linha);
             int dc = Tabuleiro.sinal(alvo.getColuna() - coluna);
+            boolean andou;
             if (dl != 0) {
-                andar(tabuleiro, dl, 0);
+                andou = andar(tabuleiro, dl, 0);
             } else {
-                andar(tabuleiro, 0, dc);
+                andou = andar(tabuleiro, 0, dc);
+            }
+            if (!andou) {
+                andarAleatorio(tabuleiro);
             }
         }
         Bomba b = tabuleiro.bombaEm(linha, coluna);
         if (b != null && b.desarmavel()) {
+            // remover a bomba do tabuleiro faz a thread TemporizadorBomba dela terminar
             tabuleiro.removerBomba(b);
             tabuleiro.adicionarEvento("Um sabotador desarmou uma bomba sua!");
             esconderArmadilha(tabuleiro);
@@ -47,6 +54,16 @@ public class InimigoSabotador extends Inimigo {
             int[] p = vizinhas.get(Sorteio.entre(vizinhas.size()));
             tabuleiro.setObstaculo(new Armadilha(p[0], p[1], Sorteio.chance(50)));
         }
+    }
+
+    @Override
+    public int getIntervalo() {
+        return 550;
+    }
+
+    @Override
+    protected Color getCor() {
+        return Color.ORANGE;
     }
 
     @Override

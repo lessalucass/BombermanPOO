@@ -1,3 +1,5 @@
+import java.awt.Graphics2D;
+
 public class Armadilha extends Obstaculo {
     private boolean pareceParede;
 
@@ -20,9 +22,16 @@ public class Armadilha extends Obstaculo {
 
     @Override
     public char simbolo() {
+        return 'T';
+    }
+
+    // a armadilha e camuflada: aparece igual a uma parede ou a um caixote
+    @Override
+    public void desenhar(Graphics2D g, int x, int y, int tam) {
         if (pareceParede) {
-            return '█';
+            new Parede(linha, coluna).desenhar(g, x, y, tam);
+        } else {
+            new Caixote(linha, coluna).desenhar(g, x, y, tam);
         }
-        return '#';
     }
 }

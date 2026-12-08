@@ -1,12 +1,24 @@
 import java.io.Serializable;
 import java.util.ArrayList;
 
+// ATENCAO: o Tabuleiro nao e sincronizado sozinho. Todas as threads acessam ele
+// atraves dos metodos synchronized da classe Jogo (um unico "cadeado").
 public class Tabuleiro implements Serializable {
+    private static final long serialVersionUID = 1L;
+
+    public static final int CIMA = 0;
+    public static final int BAIXO = 1;
+    public static final int ESQUERDA = 2;
+    public static final int DIREITA = 3;
     public static final int[][] DIRECOES = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
 
-    private int tamanho;
+    // quanto tempo (ms) o fogo da explosao fica na tela e continua mortal
+    public static final int DURACAO_FOGO = 600;
+
+    private int linhas;
+    private int colunas;
     private Obstaculo[][] obstaculos;
-    private boolean[][] fogo;
+    private int[][] fogo;
     private Jogador jogador;
     private ArrayList<Inimigo> inimigos = new ArrayList<Inimigo>();
     private ArrayList<Bomba> bombas = new ArrayList<Bomba>();
@@ -15,11 +27,12 @@ public class Tabuleiro implements Serializable {
     private boolean jogadorAtingido;
 
     public Tabuleiro(char[][] grade) {
-        tamanho = grade.length;
-        obstaculos = new Obstaculo[tamanho][tamanho];
-        fogo = new boolean[tamanho][tamanho];
-        for (int l = 0; l < tamanho; l++) {
-            for (int c = 0; c < tamanho; c++) {
+        linhas = grade.length;
+        colunas = grade[0].length;
+        obstaculos = new Obstaculo[linhas][colunas];
+        fogo = new int[linhas][colunas];
+        for (int l = 0; l < linhas; l++) {
+            for (int c = 0; c < colunas; c++) {
                 char ch = grade[l][c];
                 if (ch == 'X') {
                     obstaculos[l][c] = new Parede(l, c);
@@ -48,6 +61,14 @@ public class Tabuleiro implements Serializable {
         return 0;
     }
 
+    public int getLinhas() {
+        return linhas;
+    }
+
+    public int getColunas() {
+        return colunas;
+    }
+
     public Jogador getJogador() {
         return jogador;
     }
@@ -60,8 +81,12 @@ public class Tabuleiro implements Serializable {
         return bombas;
     }
 
+    public ArrayList<Item> getItens() {
+        return itens;
+    }
+
     public boolean dentro(int l, int c) {
-        return l >= 0 && c >= 0 && l < tamanho && c < tamanho;
+        return l >= 0 && c >= 0 && l < linhas && c < colunas;
     }
 
     public Obstaculo obstaculoEm(int l, int c) {
@@ -70,7 +95,7 @@ public class Tabuleiro implements Serializable {
 
     public Bomba bombaEm(int l, int c) {
         for (Bomba b : bombas) {
-            if (b.getLinha() == l && b.getColuna() == c) {
+            if (b.estaEm(l, c)) {
                 return b;
             }
         }
@@ -79,7 +104,7 @@ public class Tabuleiro implements Serializable {
 
     public Inimigo inimigoEm(int l, int c) {
         for (Inimigo i : inimigos) {
-            if (i.getLinha() == l && i.getColuna() == c) {
+            if (i.estaEm(l, c)) {
                 return i;
             }
         }
@@ -88,7 +113,7 @@ public class Tabuleiro implements Serializable {
 
     public Item itemEm(int l, int c) {
         for (Item it : itens) {
-            if (it.getLinha() == l && it.getColuna() == c) {
+            if (it.estaEm(l, c)) {
                 return it;
             }
         }
@@ -107,8 +132,7 @@ public class Tabuleiro implements Serializable {
     }
 
     public boolean celulaVazia(int l, int c) {
-        return livreParaInimigo(l, c) && itemEm(l, c) == null
-                && !(jogador.getLinha() == l && jogador.getColuna() == c);
+        return livreParaInimigo(l, c) && itemEm(l, c) == null && !jogador.estaEm(l, c);
     }
 
     public boolean caminhoLivre(int l1, int c1, int l2, int c2) {
@@ -196,37 +220,22 @@ public class Tabuleiro implements Serializable {
         return eventos;
     }
 
-    public void limparFogo() {
-        for (int l = 0; l < tamanho; l++) {
-            for (int c = 0; c < tamanho; c++) {
-                fogo[l][c] = false;
-            }
-        }
-    }
-
     public boolean emFogo(int l, int c) {
-        return fogo[l][c];
+        return fogo[l][c] > 0;
     }
 
-    public void passarTurnoDasBombas() {
-        for (Bomba b : bombas) {
-            b.passarTurno();
-        }
-        boolean explodiu = true;
-        while (explodiu) {
-            explodiu = false;
-            for (int i = 0; i < bombas.size(); i++) {
-                Bomba b = bombas.get(i);
-                if (b.pronta()) {
-                    bombas.remove(i);
-                    detonar(b.getLinha(), b.getColuna(), b.getRaio());
-                    explodiu = true;
-                    break;
+    // o fogo vai apagando com o passar do tempo
+    public void atualizarFogo(long ms) {
+        for (int l = 0; l < linhas; l++) {
+            for (int c = 0; c < colunas; c++) {
+                if (fogo[l][c] > 0) {
+                    fogo[l][c] -= (int) ms;
                 }
             }
         }
     }
 
+    // explosao em cruz: Norte, Sul, Oeste e Leste a partir de (l, c)
     public void detonar(int l, int c, int raio) {
         atingir(l, c);
         for (int[] d : DIRECOES) {
@@ -249,9 +258,10 @@ public class Tabuleiro implements Serializable {
     }
 
     private void atingir(int l, int c) {
-        fogo[l][c] = true;
+        fogo[l][c] = DURACAO_FOGO;
+        // reacao em cadeia: a outra bomba explode no proximo tique da thread dela
         for (Bomba b : bombas) {
-            if (b.getLinha() == l && b.getColuna() == c) {
+            if (b.estaEm(l, c)) {
                 b.detonarAgora();
             }
         }
@@ -260,61 +270,15 @@ public class Tabuleiro implements Serializable {
             alvos.add(obstaculos[l][c]);
         }
         for (Inimigo i : inimigos) {
-            if (i.getLinha() == l && i.getColuna() == c) {
+            if (i.estaEm(l, c)) {
                 alvos.add(i);
             }
         }
-        if (jogador.getLinha() == l && jogador.getColuna() == c) {
+        if (jogador.estaEm(l, c)) {
             alvos.add(jogador);
         }
         for (Destrutivel d : alvos) {
             d.sofrerExplosao(this);
         }
-    }
-
-    public String desenhar(boolean debug) {
-        StringBuilder sb = new StringBuilder("    ");
-        for (int c = 0; c < tamanho; c++) {
-            sb.append(String.format("%-3d", c));
-        }
-        sb.append("\n");
-        for (int l = 0; l < tamanho; l++) {
-            sb.append(String.format("%2d  ", l));
-            for (int c = 0; c < tamanho; c++) {
-                sb.append(simboloDe(l, c, debug)).append("  ");
-            }
-            sb.append("\n");
-        }
-        return sb.toString();
-    }
-
-    private char simboloDe(int l, int c, boolean debug) {
-        if (fogo[l][c]) {
-            return '+';
-        }
-        if (jogador.getLinha() == l && jogador.getColuna() == c) {
-            return jogador.simbolo();
-        }
-        Inimigo inimigo = inimigoEm(l, c);
-        if (inimigo != null) {
-            return inimigo.simbolo();
-        }
-        if (bombaEm(l, c) != null) {
-            return 'B';
-        }
-        Obstaculo o = obstaculos[l][c];
-        if (o != null) {
-            if (debug && o.explodeAoToque()) {
-                return 'T';
-            }
-            if (debug && itemEm(l, c) != null) {
-                return itemEm(l, c).simbolo();
-            }
-            return o.simbolo();
-        }
-        if (itemEm(l, c) != null) {
-            return itemEm(l, c).simbolo();
-        }
-        return '.';
     }
 }
